@@ -5,6 +5,11 @@
 import("../../core/Lynx.gni")
 import("../../testing/test.gni")
 
+# macOS/Windows window targets can be built with `is_headless=true`, but still
+# provide platform UI/compositor sources. Only non-desktop headless embedders
+# auto-enable the windowless source path here.
+enable_windowless_embedder = is_headless && !(is_mac || is_win)
+
 config("public_api") {
   include_dirs = [ "./public" ]
   defines = [
@@ -27,7 +32,7 @@ config("config") {
       "-Wno-vla-cxx-extension",
     ]
   }
-  if (is_headless) {
+  if (enable_windowless_embedder) {
     defines += [ "ENABLE_WINDOWLESS" ]
   }
 }
@@ -106,7 +111,7 @@ lynx_core_source_set("embedder") {
       "./module:module",
     ]
   }
-  if (is_headless) {
+  if (enable_windowless_embedder) {
     deps += [ "./windowless:windowless" ]
   }
 

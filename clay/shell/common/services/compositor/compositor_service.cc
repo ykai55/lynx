@@ -22,6 +22,32 @@ namespace clay {
 
 namespace {
 constexpr int64_t kPlatformPresentWaitTimeoutMs = 3000;
+
+#if OS_MAC
+// macOS background surfaces are submitted from the raster thread, so they must
+// not be wrapped in a CATransaction. Overlay surfaces still submit through
+// PresenterService on the platform thread and are batched with overlay CALayer
+// mutations in PresenterServiceMac's CATransaction.
+constexpr bool kBackgroundPresentWithTransaction = false;
+constexpr bool kOverlayPresentWithTransaction = true;
+
+bool SubmitMacBackgroundFrameOnRaster(
+    const std::pair<SurfaceFrame::SubmitCallback, SurfaceFrame::SubmitInfo>&
+        background_submit) {
+  const auto& [submit_callback, submit_info] = background_submit;
+  if (!submit_callback) {
+    return false;
+  }
+  // This is intentionally different from other platforms: only the background
+  // surface is submitted here. Overlay submit callbacks stay in |PresentFrame|
+  // and run later on the platform thread.
+  return submit_callback(submit_info);
+}
+
+#else
+constexpr bool kBackgroundPresentWithTransaction = true;
+constexpr bool kOverlayPresentWithTransaction = true;
+#endif
 }  // namespace
 
 bool CompositorService::SubmitFrame(
@@ -29,8 +55,9 @@ bool CompositorService::SubmitFrame(
     std::unique_ptr<CompositorState> compositor_state) {
   TRACE_EVENT("clay", "CompositorService::SubmitFrame");
 
-  if (compositor_state->GetCompositionOrder().empty() &&
-      !had_hybrid_composited_) {
+  const bool has_composition_order =
+      !compositor_state->GetCompositionOrder().empty();
+  if (!has_composition_order && !had_hybrid_composited_) {
     had_hybrid_composited_ = false;
     return background_frame->Submit();
   }
@@ -48,9 +75,17 @@ bool CompositorService::SubmitFrame(
       compositor_state->GetSlices(), compositor_state->GetViewParams());
 
   // background frame must come first since it's the "current" surface
-  background_frame->set_submit_info({.present_with_transaction = true});
+  background_frame->set_submit_info(
+      {.present_with_transaction = kBackgroundPresentWithTransaction});
   did_encode &= background_frame->Encode();
+#if OS_MAC
+  // On macOS the background FlutterSurfaceManager submit must start from the
+  // raster thread. Other platforms submit the background together with overlays
+  // in PresenterService on the platform thread.
+  auto background_submit = background_frame->PrepareSubmit();
+#else
   submit_infos.push_back(background_frame->PrepareSubmit());
+#endif
 
   CreateMissingSurfaces(overlay_render_requests.size(), context);
 
@@ -68,6 +103,9 @@ bool CompositorService::SubmitFrame(
 
     // If frame is null, AcquireFrame already printed out an error message.
     if (!frame) {
+      // This surface was not rendered this frame. Make it available for
+      // cleanup so a stale overlay layer is not kept visible.
+      available_layer_index_--;
       continue;
     }
     frame->Prepare(std::make_optional<skity::Rect>(
@@ -86,7 +124,8 @@ bool CompositorService::SubmitFrame(
     }
     CANVAS_RESTORE_TO_COUNT(overlay_canvas, restore_count);
 
-    frame->set_submit_info({.present_with_transaction = true});
+    frame->set_submit_info(
+        {.present_with_transaction = kOverlayPresentWithTransaction});
     did_encode &= frame->Encode();
 
     platform_overlays[overlay_data.view_id] = overlay_data;
@@ -104,6 +143,15 @@ bool CompositorService::SubmitFrame(
       .unused_overlays = std::move(unused_overlays),
       .submit_infos = std::move(submit_infos),
   };
+
+#if OS_MAC
+  // Keep macOS background present on the raster thread, while overlay submits
+  // and layer updates below remain on the platform thread through
+  // PresenterService.
+  if (did_encode) {
+    did_encode = SubmitMacBackgroundFrameOnRaster(background_submit);
+  }
+#endif
 
 #if OS_IOS
   const bool needs_platform_present_sync =

@@ -26,6 +26,7 @@ source_set("headless") {
     "../../../gfx/shared_image",
     "../../../ui:ui",
     "../../common:common",
+    "../../common:compositor_service_fallback",
     "../embedder:embedder",
   ]
 
