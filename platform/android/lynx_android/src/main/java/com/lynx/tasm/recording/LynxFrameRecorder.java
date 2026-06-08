@@ -50,6 +50,7 @@ public final class LynxFrameRecorder {
   public static final int EVENT_LYNX_UI_UPDATE_PROPS = 106;
   public static final int EVENT_LYNX_UI_UPDATE_LAYOUT = 107;
   public static final int EVENT_LYNX_UI_INVOKE = 108;
+  public static final int EVENT_LYNX_UI_UPDATE_EXTRA_DATA = 109;
 
   public static final int EVENT_LYNX_TOUCH_START = 201;
   public static final int EVENT_LYNX_TOUCH_MOVE = 202;
@@ -145,14 +146,12 @@ public final class LynxFrameRecorder {
   }
 
   public void recordCreateNode(int instanceId, int sign, String tagName, PropBundle bundle,
-      ReadableMapBuffer initialStyles, boolean isFlatten, int nodeIndex) {
+      ReadableMapBuffer initialStyles) {
     long opTimeMillis = SystemClock.uptimeMillis();
     Map<String, Object> bundleSnapshot = snapshotPropBundle(bundle);
     Map<String, Object> initialStyleSnapshot = snapshotStyleMapBuffer(initialStyles);
     recordUIOperation(instanceId, EVENT_LYNX_UI_CREATE_NODE,
-        new CreateNodePayload(
-            sign, tagName, bundleSnapshot, initialStyleSnapshot, isFlatten, nodeIndex),
-        opTimeMillis);
+        new CreateNodePayload(sign, tagName, bundleSnapshot, initialStyleSnapshot), opTimeMillis);
   }
 
   public void recordNodeRelation(
@@ -173,32 +172,40 @@ public final class LynxFrameRecorder {
 
   public void recordUpdateLayout(int instanceId, int sign, float x, float y, float width,
       float height, float[] paddings, float[] margins, float[] borders, float[] bounds,
-      float[] sticky, float maxHeight, int nodeIndex) {
+      float[] sticky, float maxHeight) {
     long opTimeMillis = SystemClock.uptimeMillis();
     recordUIOperation(instanceId, EVENT_LYNX_UI_UPDATE_LAYOUT,
         new UpdateLayoutPayload(sign, x, y, width, height, copyFloatArray(paddings),
             copyFloatArray(margins), copyFloatArray(borders), copyFloatArray(bounds),
-            copyFloatArray(sticky), maxHeight, nodeIndex),
+            copyFloatArray(sticky), maxHeight),
         opTimeMillis);
   }
 
-  public void recordInvoke(
-      int instanceId, int sign, String method, ReadableMap params, long context, int callback) {
+  public void recordInvoke(int instanceId, int sign, String method, ReadableMap params) {
     long opTimeMillis = SystemClock.uptimeMillis();
     Map<String, Object> paramsSnapshot = snapshotReadableMap(params);
     recordUIOperation(instanceId, EVENT_LYNX_UI_INVOKE,
-        new InvokePayload(sign, method, paramsSnapshot, context, callback), opTimeMillis);
+        new InvokePayload(sign, method, paramsSnapshot), opTimeMillis);
+  }
+
+  public void recordUpdateExtraData(int instanceId, int sign, String type, String text) {
+    if (type == null || text == null) {
+      return;
+    }
+    long opTimeMillis = SystemClock.uptimeMillis();
+    recordUIOperation(instanceId, EVENT_LYNX_UI_UPDATE_EXTRA_DATA,
+        new UpdateExtraDataPayload(sign, type, text), opTimeMillis);
   }
 
   public void recordInitialTree(int instanceId, int[] signs, String[] tagNames, Object[] bundles,
-      Object[] initialStyles, boolean[] isFlattens, int[] nodeIndexes, int[] parentSigns,
-      int[] childIndexes, float[] layouts, boolean[] hasBounds, boolean[] hasSticky) {
+      Object[] initialStyles, int[] parentSigns, int[] childIndexes, float[] layouts,
+      boolean[] hasBounds, boolean[] hasSticky, String[] textContents) {
     Integer sessionId = mRecordingSessions.get(instanceId);
     if (sessionId == null) {
       return;
     }
-    if (!isValidInitialTree(signs, tagNames, bundles, initialStyles, isFlattens, nodeIndexes,
-            parentSigns, childIndexes, layouts, hasBounds, hasSticky)) {
+    if (!isValidInitialTree(signs, tagNames, bundles, initialStyles, parentSigns, childIndexes,
+            layouts, hasBounds, hasSticky)) {
       finishInitialTreeRecording(instanceId, sessionId);
       return;
     }
@@ -214,8 +221,8 @@ public final class LynxFrameRecorder {
       Map<String, Object> bundleSnapshot = snapshotPropBundle(bundle);
       Map<String, Object> initialStyleSnapshot = snapshotStyleMapBuffer(initialStyle);
       operations.add(new UIOperationRecord(EVENT_LYNX_UI_CREATE_NODE,
-          new CreateNodePayload(signs[index], tagNames[index], bundleSnapshot, initialStyleSnapshot,
-              isFlattens[index], nodeIndexes[index]),
+          new CreateNodePayload(
+              signs[index], tagNames[index], bundleSnapshot, initialStyleSnapshot),
           opTimeMillis));
       if (parentSigns[index] >= 0) {
         operations.add(new UIOperationRecord(EVENT_LYNX_UI_INSERT_NODE,
@@ -223,8 +230,7 @@ public final class LynxFrameRecorder {
             opTimeMillis));
       }
       operations.add(new UIOperationRecord(EVENT_LYNX_UI_UPDATE_PROPS,
-          new UpdatePropsPayload(
-              signs[index], isFlattens[index], bundleSnapshot, initialStyleSnapshot),
+          new UpdatePropsPayload(signs[index], null, bundleSnapshot, initialStyleSnapshot),
           opTimeMillis));
 
       int layoutOffset = index * INITIAL_TREE_LAYOUT_STRIDE;
@@ -240,8 +246,14 @@ public final class LynxFrameRecorder {
                                : null,
               hasSticky[index] ? copyFourFloats(layouts, layoutOffset + INITIAL_TREE_STICKY_INDEX)
                                : null,
-              layouts[layoutOffset + INITIAL_TREE_MAX_HEIGHT_INDEX], nodeIndexes[index]),
+              layouts[layoutOffset + INITIAL_TREE_MAX_HEIGHT_INDEX]),
           opTimeMillis));
+      String textContent =
+          textContents != null && textContents.length == count ? textContents[index] : null;
+      if (textContent != null) {
+        operations.add(new UIOperationRecord(EVENT_LYNX_UI_UPDATE_EXTRA_DATA,
+            new UpdateExtraDataPayload(signs[index], "text", textContent), opTimeMillis));
+      }
     }
     final List<UIOperationRecord> initialTreeOperations = Collections.unmodifiableList(operations);
     mExecutor.execute(() -> {
@@ -586,18 +598,17 @@ public final class LynxFrameRecorder {
   }
 
   private static boolean isValidInitialTree(int[] signs, String[] tagNames, Object[] bundles,
-      Object[] initialStyles, boolean[] isFlattens, int[] nodeIndexes, int[] parentSigns,
-      int[] childIndexes, float[] layouts, boolean[] hasBounds, boolean[] hasSticky) {
+      Object[] initialStyles, int[] parentSigns, int[] childIndexes, float[] layouts,
+      boolean[] hasBounds, boolean[] hasSticky) {
     if (signs == null || tagNames == null || bundles == null || initialStyles == null
-        || isFlattens == null || nodeIndexes == null || parentSigns == null || childIndexes == null
-        || layouts == null || hasBounds == null || hasSticky == null) {
+        || parentSigns == null || childIndexes == null || layouts == null || hasBounds == null
+        || hasSticky == null) {
       return false;
     }
     int count = signs.length;
     return tagNames.length == count && bundles.length == count && initialStyles.length == count
-        && isFlattens.length == count && nodeIndexes.length == count && parentSigns.length == count
-        && childIndexes.length == count && hasBounds.length == count && hasSticky.length == count
-        && layouts.length >= count * INITIAL_TREE_LAYOUT_STRIDE;
+        && parentSigns.length == count && childIndexes.length == count && hasBounds.length == count
+        && hasSticky.length == count && layouts.length >= count * INITIAL_TREE_LAYOUT_STRIDE;
   }
 
   public static void put(JSONObject target, String key, Object value) {
@@ -636,8 +647,6 @@ public final class LynxFrameRecorder {
       JSONObject result = new JSONObject();
       put(result, "sign", payload.sign);
       put(result, "tagName", payload.tagName);
-      put(result, "isFlatten", payload.isFlatten);
-      put(result, "nodeIndex", payload.nodeIndex);
       put(result, "bundle", payload.bundle);
       put(result, "initialStyles", payload.initialStyles);
       return result;
@@ -654,7 +663,9 @@ public final class LynxFrameRecorder {
       UpdatePropsPayload payload = (UpdatePropsPayload) value;
       JSONObject result = new JSONObject();
       put(result, "sign", payload.sign);
-      put(result, "tendToFlatten", payload.tendToFlatten);
+      if (payload.tendToFlatten != null) {
+        put(result, "tendToFlatten", payload.tendToFlatten);
+      }
       put(result, "bundle", payload.bundle);
       put(result, "styles", payload.styles);
       return result;
@@ -673,7 +684,14 @@ public final class LynxFrameRecorder {
       put(result, "bounds", payload.bounds);
       put(result, "sticky", payload.sticky);
       put(result, "maxHeight", payload.maxHeight);
-      put(result, "nodeIndex", payload.nodeIndex);
+      return result;
+    }
+    if (value instanceof UpdateExtraDataPayload) {
+      UpdateExtraDataPayload payload = (UpdateExtraDataPayload) value;
+      JSONObject result = new JSONObject();
+      put(result, "sign", payload.sign);
+      put(result, "type", payload.type);
+      put(result, "text", payload.text);
       return result;
     }
     if (value instanceof InvokePayload) {
@@ -682,8 +700,6 @@ public final class LynxFrameRecorder {
       put(result, "sign", payload.sign);
       put(result, "method", payload.method);
       put(result, "params", payload.params);
-      put(result, "context", payload.context);
-      put(result, "callback", payload.callback);
       return result;
     }
     if (value instanceof TouchPayload) {
@@ -930,17 +946,13 @@ public final class LynxFrameRecorder {
     private final String tagName;
     private final Map<String, Object> bundle;
     private final Map<String, Object> initialStyles;
-    private final boolean isFlatten;
-    private final int nodeIndex;
 
-    private CreateNodePayload(int sign, String tagName, Map<String, Object> bundle,
-        Map<String, Object> initialStyles, boolean isFlatten, int nodeIndex) {
+    private CreateNodePayload(
+        int sign, String tagName, Map<String, Object> bundle, Map<String, Object> initialStyles) {
       this.sign = sign;
       this.tagName = tagName;
       this.bundle = bundle;
       this.initialStyles = initialStyles;
-      this.isFlatten = isFlatten;
-      this.nodeIndex = nodeIndex;
     }
   }
 
@@ -958,12 +970,12 @@ public final class LynxFrameRecorder {
 
   private static final class UpdatePropsPayload {
     private final int sign;
-    private final boolean tendToFlatten;
+    private final Boolean tendToFlatten;
     private final Map<String, Object> bundle;
     private final Map<String, Object> styles;
 
     private UpdatePropsPayload(
-        int sign, boolean tendToFlatten, Map<String, Object> bundle, Map<String, Object> styles) {
+        int sign, Boolean tendToFlatten, Map<String, Object> bundle, Map<String, Object> styles) {
       this.sign = sign;
       this.tendToFlatten = tendToFlatten;
       this.bundle = bundle;
@@ -983,11 +995,10 @@ public final class LynxFrameRecorder {
     private final float[] bounds;
     private final float[] sticky;
     private final float maxHeight;
-    private final int nodeIndex;
 
     private UpdateLayoutPayload(int sign, float x, float y, float width, float height,
         float[] paddings, float[] margins, float[] borders, float[] bounds, float[] sticky,
-        float maxHeight, int nodeIndex) {
+        float maxHeight) {
       this.sign = sign;
       this.x = x;
       this.y = y;
@@ -999,7 +1010,18 @@ public final class LynxFrameRecorder {
       this.bounds = bounds;
       this.sticky = sticky;
       this.maxHeight = maxHeight;
-      this.nodeIndex = nodeIndex;
+    }
+  }
+
+  private static final class UpdateExtraDataPayload {
+    private final int sign;
+    private final String type;
+    private final String text;
+
+    private UpdateExtraDataPayload(int sign, String type, String text) {
+      this.sign = sign;
+      this.type = type;
+      this.text = text;
     }
   }
 
@@ -1007,16 +1029,11 @@ public final class LynxFrameRecorder {
     private final int sign;
     private final String method;
     private final Map<String, Object> params;
-    private final long context;
-    private final int callback;
 
-    private InvokePayload(
-        int sign, String method, Map<String, Object> params, long context, int callback) {
+    private InvokePayload(int sign, String method, Map<String, Object> params) {
       this.sign = sign;
       this.method = method;
       this.params = params;
-      this.context = context;
-      this.callback = callback;
     }
   }
 
