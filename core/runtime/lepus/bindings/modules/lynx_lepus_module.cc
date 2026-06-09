@@ -54,6 +54,19 @@ Value LynxLepusModule::InvokeMethod(runtime::MTSRuntime* context,
   auto ret = native_module_->InvokeMethod(method_name, std::move(args_array),
                                           count, callback_map);
   if (ret.has_value()) {
+    if (ret.value() == nullptr) {
+      std::string error = "LynxLepusModule::InvokeMethod returned nullptr";
+      LOGE("NativeModules" << error);
+      if (execute_delegate_ != nullptr) {
+        execute_delegate_->OnErrorOccurred(
+            name_, method_name,
+            base::LynxError(error::E_NATIVE_MODULES_COMMON_RETURN_ERROR,
+                            error));
+      }
+      Value result;
+      result.SetUndefined();
+      return result;
+    }
     auto result =
         pub::ValueUtils::ConvertValueToLepusValue(*(ret.value().get()));
     return result;

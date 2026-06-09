@@ -18,6 +18,31 @@
 
 namespace lynx {
 namespace harmony {
+namespace {
+
+lepus::Value CreateUndefinedLepusValue() {
+  return lepus::Value(lepus::Value::kCreateAsUndefinedTag);
+}
+
+void LogNativeModuleInvokeFailed() { LOGE("LynxModuleHarmony invoke failed"); }
+
+napi_value GetUndefinedNapiValue(napi_env env) {
+  if (env == nullptr) {
+    return nullptr;
+  }
+  napi_value undefined = nullptr;
+  if (napi_get_undefined(env, &undefined) != napi_ok) {
+    return nullptr;
+  }
+  return undefined;
+}
+
+napi_value ReturnUndefinedNapiValue(napi_env env) {
+  LogNativeModuleInvokeFailed();
+  return GetUndefinedNapiValue(env);
+}
+
+}  // namespace
 
 struct CallbackData {
   CallbackData(const std::shared_ptr<runtime::LynxModuleCallback>& c,
@@ -55,21 +80,30 @@ napi_value NativeModuleHarmony::InvokePlatformMethod(
     const std::weak_ptr<Delegate>& delegate,
     const runtime::CallbackMap& callbacks, uint64_t flow_id,
     const std::string& first_arg) {
+  if (env == nullptr || platform_manager == nullptr) {
+    LogNativeModuleInvokeFailed();
+    return nullptr;
+  }
   base::NapiHandleScope scope(env);
   napi_value platform_get_module_func =
       platform_manager->JSGetModuleFunc(env, sendable);
   napi_value receiver = platform_manager->JSModuleManager(env, sendable);
   if (platform_get_module_func == nullptr || receiver == nullptr) {
-    return nullptr;
+    return ReturnUndefinedNapiValue(env);
   }
   napi_value name;
-  napi_create_string_latin1(env, module_name.c_str(), NAPI_AUTO_LENGTH, &name);
+  if (napi_create_string_latin1(env, module_name.c_str(), NAPI_AUTO_LENGTH,
+                                &name) != napi_ok) {
+    return ReturnUndefinedNapiValue(env);
+  }
   napi_value get_module_args[1] = {name};
   napi_value platform_module = nullptr;
-  napi_call_function(env, receiver, platform_get_module_func, 1,
-                     get_module_args, &platform_module);
+  if (napi_call_function(env, receiver, platform_get_module_func, 1,
+                         get_module_args, &platform_module) != napi_ok) {
+    return ReturnUndefinedNapiValue(env);
+  }
   if (platform_module == nullptr) {
-    return nullptr;
+    return ReturnUndefinedNapiValue(env);
   }
   TRACE_EVENT_BEGIN(LYNX_TRACE_CATEGORY_JSB, LEPUS_VALUE_TO_NAPI_VALUE);
   size_t size = static_cast<size_t>(lepus_argv.GetLength());
@@ -96,9 +130,12 @@ napi_value NativeModuleHarmony::InvokePlatformMethod(
   }
   TRACE_EVENT_END(LYNX_TRACE_CATEGORY_JSB);
 
-  napi_value target_method;
-  napi_get_named_property(env, platform_module, method_name.c_str(),
-                          &target_method);
+  napi_value target_method = nullptr;
+  if (napi_get_named_property(env, platform_module, method_name.c_str(),
+                              &target_method) != napi_ok ||
+      target_method == nullptr) {
+    return ReturnUndefinedNapiValue(env);
+  }
   TRACE_EVENT(LYNX_TRACE_CATEGORY_JSB, CALL_JSB_ON_ARK_TS,
               [&module_name, &method_name, &flow_id,
                &first_arg](lynx::perfetto::EventContext ctx) {
@@ -107,9 +144,11 @@ napi_value NativeModuleHarmony::InvokePlatformMethod(
                 ctx.event()->add_debug_annotations("arg0", first_arg);
                 ctx.event()->add_flow_ids(flow_id);
               });
-  napi_value result;
-  napi_call_function(env, platform_module, target_method, argv.size(),
-                     argv.data(), &result);
+  napi_value result = nullptr;
+  if (napi_call_function(env, platform_module, target_method, argv.size(),
+                         argv.data(), &result) != napi_ok) {
+    return ReturnUndefinedNapiValue(env);
+  }
   return result;
 }
 
@@ -119,8 +158,36 @@ NativeModuleHarmony::InvokeMethod(const std::string& method_name,
                                   size_t count,
                                   const runtime::CallbackMap& callbacks) {
   TRACE_EVENT_BEGIN(LYNX_TRACE_CATEGORY_JSB, PUB_VALUE_TO_LEPUS_VALUE);
-  auto lepus_value = pub::ValueUtils::ConvertValueToLepusValue(*(args.get()));
+  lepus::Value lepus_value;
+  if (args == nullptr) {
+    constexpr size_t kMaxNullArgsCount = 1024;
+    if (count > kMaxNullArgsCount) {
+      std::string error = "InvokeMethod received abnormal null args count";
+      LogNativeModuleInvokeFailed();
+      TRACE_EVENT_END(LYNX_TRACE_CATEGORY_JSB);
+      return base::unexpected(std::move(error));
+    }
+    auto array = lepus::CArray::Create();
+    array->reserve(static_cast<long>(count));
+    for (size_t index = 0; index < count; ++index) {
+      const int64_t cb_index = static_cast<int64_t>(index);
+      auto it = callbacks.find(cb_index);
+      if (it != callbacks.end() && it->second) {
+        // Marker used by InvokePlatformMethod to restore the callback.
+        // Use the real callback_id to keep semantics consistent and aid
+        // debugging.
+        array->push_back(
+            lepus::Value(static_cast<int64_t>(it->second->CallbackId())));
+      } else {
+        array->push_back(lepus::Value(lepus::Value::kCreateAsUndefinedTag));
+      }
+    }
+    lepus_value = lepus::Value(std::move(array));
+  } else {
+    lepus_value = pub::ValueUtils::ConvertValueToLepusValue(*(args.get()));
+  }
   if (!lepus_value.IsArray()) {
+    TRACE_EVENT_END(LYNX_TRACE_CATEGORY_JSB);
     return std::unique_ptr<pub::Value>(nullptr);
   }
   TRACE_EVENT_END(LYNX_TRACE_CATEGORY_JSB);
@@ -144,9 +211,17 @@ NativeModuleHarmony::InvokeMethod(const std::string& method_name,
               });
   if (sendable_) {
     auto env = base::harmony::GetJSThreadNapiEnv();
+    if (env == nullptr) {
+      LogNativeModuleInvokeFailed();
+      return std::make_unique<PubLepusValue>(CreateUndefinedLepusValue());
+    }
     napi_value result = InvokePlatformMethod(
         platform_manager_, module_name_, true, env, lepus_value, method_name,
         delegate_, callbacks, flow_id, first_arg);
+    if (result == nullptr) {
+      LogNativeModuleInvokeFailed();
+      return std::make_unique<PubLepusValue>(CreateUndefinedLepusValue());
+    }
     lepus::Value lepus_result =
         base::NapiConvertHelper::ConvertToLepusValue(env, result);
     return std::make_unique<PubLepusValue>(std::move(lepus_result));
@@ -167,8 +242,13 @@ NativeModuleHarmony::InvokeMethod(const std::string& method_name,
           napi_value napi_result = InvokePlatformMethod(
               manager, module_name, false, env, lepus_value, method_name,
               delegate, callbacks, flow_id, first_arg);
-          result_value =
-              base::NapiConvertHelper::ConvertToLepusValue(env, napi_result);
+          if (napi_result == nullptr) {
+            LogNativeModuleInvokeFailed();
+            result_value = CreateUndefinedLepusValue();
+          } else {
+            result_value =
+                base::NapiConvertHelper::ConvertToLepusValue(env, napi_result);
+          }
         });
 
     TRACE_EVENT_END(LYNX_TRACE_CATEGORY_JSB);
