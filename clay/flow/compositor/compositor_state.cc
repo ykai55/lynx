@@ -19,7 +19,10 @@ void CompositorState::PrerollCompositeEmbeddedView(
     int view_id, std::unique_ptr<EmbeddedViewParams> params) {
   TRACE_EVENT("clay", "CompositorState::PrerollCompositeEmbeddedView");
 
-  skity::Rect view_bounds = params->finalBoundingRect();
+  skity::Rect view_bounds =
+      params->UsesExternalRoot()
+          ? skity::Rect::MakeWH(params->sizePoints().x, params->sizePoints().y)
+          : params->finalBoundingRect();
 
   std::unique_ptr<EmbedderViewSlice> view;
 #ifndef ENABLE_SKITY

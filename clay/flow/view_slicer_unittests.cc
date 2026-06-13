@@ -34,6 +34,14 @@ std::unique_ptr<EmbeddedViewParams> MakeParams(
       presentation_kind);
 }
 
+std::unique_ptr<EmbeddedViewParams> MakeExternalRootOverlayParams(
+    skity::Rect rect) {
+  return std::make_unique<EmbeddedViewParams>(
+      skity::Matrix::Translate(rect.X(), rect.Y()),
+      skity::Vec2(rect.Width(), rect.Height()), MutatorsStack(),
+      EmbeddedViewPresentationKind::kOverlayLayer, true);
+}
+
 const OverlayData* FindOverlay(const std::vector<OverlayData>& overlays,
                                int64_t view_id) {
   for (const OverlayData& overlay : overlays) {
@@ -115,6 +123,26 @@ TEST(ViewSlicerTest, OverlayLayerUsesOwnBounds) {
   auto overlay = FindOverlay(computed_overlays, 1);
   ASSERT_NE(overlay, nullptr);
   EXPECT_EQ(overlay->rect, skity::Rect::MakeLTRB(20, 30, 80, 90));
+}
+
+TEST(ViewSlicerTest, ExternalRootOverlayLayerIgnoresTranslatedBounds) {
+  SkPictureRecorder recorder;
+  SkCanvas* canvas = recorder.beginRecording(SkRect::MakeLTRB(0, 0, 100, 100));
+  std::vector<int64_t> composition_order = {1};
+  std::unordered_map<int64_t, std::unique_ptr<EmbedderViewSlice>> slices;
+  AddSliceOfSize(slices, 1, skity::Rect::MakeLTRB(0, 0, 10, 10));
+
+  std::unordered_map<int64_t, std::unique_ptr<EmbeddedViewParams>> view_params;
+  view_params[1] =
+      MakeExternalRootOverlayParams(skity::Rect::MakeLTRB(20, 30, 80, 90));
+
+  auto computed_overlays =
+      SliceViews(canvas, composition_order, slices, view_params);
+
+  EXPECT_EQ(computed_overlays.size(), 1u);
+  auto overlay = FindOverlay(computed_overlays, 1);
+  ASSERT_NE(overlay, nullptr);
+  EXPECT_EQ(overlay->rect, skity::Rect::MakeLTRB(0, 0, 60, 60));
 }
 
 TEST(ViewSlicerTest, OverlayLayerDoesNotParticipateInPlatformIntersections) {

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "build/build_config.h"
 #include "clay/gfx/geometry/float_point.h"
 #include "clay/gfx/geometry/float_rect.h"
 #include "clay/gfx/image/image.h"
@@ -13,6 +14,7 @@
 #include "clay/ui/component/css_property.h"
 #include "clay/ui/painter/box_painter.h"
 #include "clay/ui/painter/image_painter.h"
+#include "clay/ui/rendering/render_external_view.h"
 #include "clay/ui/rendering/renderer.h"
 
 namespace clay {
@@ -104,15 +106,32 @@ FloatPoint RenderBox::GetPaintOffsetForScroll() const {
 
 void RenderBox::DoPaintChildren(PaintingContext& context,
                                 const FloatPoint& offset) {
+  FloatPoint external_root_offset;
+#if defined(OS_ANDROID) || defined(OS_IOS) || defined(OS_HARMONY)
+  if (IsOverlay() && IsExternalView()) {
+    if (auto* first_child = SlowFirstChild()) {
+      const auto* external_view = static_cast<const RenderExternalView*>(this);
+      external_root_offset = external_view->ExternalRootPaintOrigin() -
+                             first_child->OffsetInLayer();
+    }
+  }
+#endif
   auto visitor = [&](RenderObject* child) {
     if (child->IsOverlay() && child->Visible()) {
       renderer_->AddOverlayChild(child);
-      // Overlay won't apply offset from parent.
-      context.PaintChild(child, child->OffsetInLayer());
+      FloatPoint overlay_offset = child->OffsetInLayer();
+#if defined(OS_ANDROID) || defined(OS_IOS) || defined(OS_HARMONY)
+      if (child->IsExternalView()) {
+        // External overlay roots own their root coordinate space.
+        overlay_offset = FloatPoint();
+      }
+#endif
+      context.PaintChild(child, overlay_offset);
     } else {
       FloatPoint layer_offset;
       layer_offset = offset - GetPaintOffsetForScroll();
-      context.PaintChild(child, layer_offset + child->OffsetInLayer());
+      context.PaintChild(
+          child, layer_offset + child->OffsetInLayer() + external_root_offset);
     }
   };
   VisitChildren(visitor);

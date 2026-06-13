@@ -19,6 +19,7 @@ namespace clay {
 struct CompositorSurface {
   std::shared_ptr<PlatformOverlay> platform_overlay;
   std::unique_ptr<Surface> surface;
+  int64_t view_id = 0;
 };
 
 class CompositorService
@@ -40,7 +41,9 @@ class CompositorService
   void CreateMissingSurfaces(size_t required_surfaces,
                              clay::GrContext* context);
 
-  CompositorSurface& GetCompositorSurface();
+  CompositorSurface& GetCompositorSurface(
+      int64_t view_id, const std::vector<OverlayData>& overlay_render_requests,
+      size_t current_overlay_index);
 
   std::vector<std::shared_ptr<PlatformOverlay>> RemoveUnusedSurfaces();
 

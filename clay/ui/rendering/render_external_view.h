@@ -5,6 +5,7 @@
 #ifndef CLAY_UI_RENDERING_RENDER_EXTERNAL_VIEW_H_
 #define CLAY_UI_RENDERING_RENDER_EXTERNAL_VIEW_H_
 
+#include "clay/gfx/geometry/float_point.h"
 #include "clay/ui/rendering/render_container.h"
 
 namespace clay {
@@ -23,8 +24,20 @@ class RenderExternalView : public RenderContainer {
 
   bool IsExternalView() const override { return true; }
 
+  void SetExternalRootPaintOrigin(const FloatPoint& origin) {
+    if (external_root_paint_origin_ == origin) {
+      return;
+    }
+    external_root_paint_origin_ = origin;
+    MarkNeedsPaint();
+  }
+  const FloatPoint& ExternalRootPaintOrigin() const {
+    return external_root_paint_origin_;
+  }
+
  private:
   skity::Vec2 size_ = {0, 0};
+  FloatPoint external_root_paint_origin_;
 };
 
 }  // namespace clay

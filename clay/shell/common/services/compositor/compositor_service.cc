@@ -54,12 +54,15 @@ bool CompositorService::SubmitFrame(
 
   CreateMissingSurfaces(overlay_render_requests.size(), context);
 
+  size_t current_overlay_index = 0;
   for (OverlayData& overlay_data : overlay_render_requests) {
     const skity::Rect& overlay_rect = overlay_data.rect;
     auto& slices = compositor_state->GetSlices();
     auto slice_it = slices.find(overlay_data.view_id);
 
-    CompositorSurface& compositor_surface = GetCompositorSurface();
+    CompositorSurface& compositor_surface = GetCompositorSurface(
+        overlay_data.view_id, overlay_render_requests, current_overlay_index);
+    current_overlay_index++;
     overlay_data.overlay = compositor_surface.platform_overlay;
     compositor_surface.platform_overlay->PrepareSurface(overlay_data);
     std::unique_ptr<SurfaceFrame> frame =
@@ -173,8 +176,46 @@ void CompositorService::CreateMissingSurfaces(size_t required_surfaces,
   }
 }
 
-CompositorSurface& CompositorService::GetCompositorSurface() {
+CompositorSurface& CompositorService::GetCompositorSurface(
+    int64_t view_id, const std::vector<OverlayData>& overlay_render_requests,
+    size_t current_overlay_index) {
+  size_t selected_layer_index = available_layer_index_;
+  bool found_bound_surface = false;
+  if (view_id != 0) {
+    for (size_t i = available_layer_index_; i < compositor_surfaces_.size();
+         i++) {
+      if (compositor_surfaces_[i].view_id == view_id) {
+        selected_layer_index = i;
+        found_bound_surface = true;
+        break;
+      }
+    }
+  }
+  if (!found_bound_surface) {
+    for (size_t i = available_layer_index_; i < compositor_surfaces_.size();
+         i++) {
+      const int64_t bound_view_id = compositor_surfaces_[i].view_id;
+      bool used_by_remaining_request = false;
+      for (size_t request_index = current_overlay_index + 1;
+           request_index < overlay_render_requests.size(); request_index++) {
+        if (overlay_render_requests[request_index].view_id == bound_view_id) {
+          used_by_remaining_request = true;
+          break;
+        }
+      }
+      if (bound_view_id == 0 || !used_by_remaining_request) {
+        selected_layer_index = i;
+        break;
+      }
+    }
+  }
+  if (selected_layer_index != available_layer_index_) {
+    std::swap(compositor_surfaces_[selected_layer_index],
+              compositor_surfaces_[available_layer_index_]);
+  }
+
   CompositorSurface& result = compositor_surfaces_[available_layer_index_];
+  result.view_id = view_id;
   available_layer_index_++;
   return result;
 }

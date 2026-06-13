@@ -95,7 +95,7 @@ class FrameBuilder {
   void AddPunchHole(const skity::Rect& rect);
 
   void PushExternalViewLayer(const ElementId& element_id,
-                             const skity::Vec2& size);
+                             const skity::Vec2& size, bool is_overlay);
 
   void AddPerformanceOverlay(uint64_t enable_options, double left, double right,
                              double top, double bottom);

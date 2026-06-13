@@ -445,8 +445,10 @@ void FrameBuilder::CopyRasterAnimationsFromRetained(
 }
 
 void FrameBuilder::PushExternalViewLayer(const ElementId& element_id,
-                                         const skity::Vec2& size) {
-  auto layer = std::make_unique<clay::ExternalViewLayer>(element_id, size);
+                                         const skity::Vec2& size,
+                                         bool is_overlay) {
+  auto layer =
+      std::make_unique<clay::ExternalViewLayer>(element_id, size, is_overlay);
   PushLayer(std::move(layer));
 }
 

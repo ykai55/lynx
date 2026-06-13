@@ -114,6 +114,27 @@ TEST(OverlayViewTest, Level) {
   overlay2->Show();
   overlay1->Show();
   EXPECT_EQ(page_view->overlay_manager()->overlays_.back(), overlay1.get());
+
+  std::unique_ptr<OverlayView> overlay3 =
+      std::make_unique<OverlayView>(-1, page_view.get());
+  std::unique_ptr<OverlayView> overlay4 =
+      std::make_unique<OverlayView>(-1, page_view.get());
+  page_view->AddChild(overlay3.get());
+  page_view->AddChild(overlay4.get());
+
+  overlay1->Hide();
+  overlay2->Hide();
+  overlay3->Hide();
+  overlay4->Hide();
+  overlay1->SetLevel(1);
+  overlay2->SetLevel(1);
+  overlay3->SetLevel(1);
+  overlay4->SetLevel(1);
+  overlay4->Show();
+  overlay3->Show();
+  overlay2->Show();
+  overlay1->Show();
+  EXPECT_EQ(page_view->overlay_manager()->overlays_.back(), overlay1.get());
 }
 
 }  // namespace clay

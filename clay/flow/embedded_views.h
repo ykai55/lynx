@@ -268,11 +268,13 @@ class EmbeddedViewParams {
   EmbeddedViewParams(skity::Matrix matrix, skity::Vec2 size_points,
                      MutatorsStack mutators_stack,
                      EmbeddedViewPresentationKind presentation_kind =
-                         EmbeddedViewPresentationKind::kPlatformView)
+                         EmbeddedViewPresentationKind::kPlatformView,
+                     bool uses_external_root = false)
       : matrix_(matrix),
         size_points_(size_points),
         mutators_stack_(mutators_stack),
-        presentation_kind_(presentation_kind) {
+        presentation_kind_(presentation_kind),
+        uses_external_root_(uses_external_root) {
     clay::GrPath path;
     skity::Rect starting_rect =
         skity::Rect::MakeWH(size_points.x, size_points.y);
@@ -288,6 +290,8 @@ class EmbeddedViewParams {
   bool NeedsPlatformViewComposite() const {
     return presentation_kind_ == EmbeddedViewPresentationKind::kPlatformView;
   }
+
+  bool UsesExternalRoot() const { return uses_external_root_; }
 
   // The transformation Matrix corresponding to the sum of all the
   // transformations in the platform view's mutator stack.
@@ -311,6 +315,7 @@ class EmbeddedViewParams {
 
   bool operator==(const EmbeddedViewParams& other) const {
     return presentation_kind_ == other.presentation_kind_ &&
+           uses_external_root_ == other.uses_external_root_ &&
            size_points_ == other.size_points_ &&
            mutators_stack_ == other.mutators_stack_ &&
            final_bounding_rect_ == other.final_bounding_rect_ &&
@@ -324,6 +329,7 @@ class EmbeddedViewParams {
   skity::Rect final_bounding_rect_;
   EmbeddedViewPresentationKind presentation_kind_ =
       EmbeddedViewPresentationKind::kPlatformView;
+  bool uses_external_root_ = false;
 };
 
 // The |PlatformViewLayer| calls |CompositeEmbeddedView| in its |Paint|

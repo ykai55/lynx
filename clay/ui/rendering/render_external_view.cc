@@ -15,8 +15,8 @@ void RenderExternalView::SetBackingSize(skity::Vec2 size) {
     return;
   }
   size_ = skity::Vec2(size.x, size.y);
-  SetContainerLayer(
-      std::make_unique<PendingExternalViewLayer>(element_id(), size_));
+  SetContainerLayer(std::make_unique<PendingExternalViewLayer>(
+      element_id(), size_, IsOverlay()));
   MarkNeedsPaint(true);
 }
 

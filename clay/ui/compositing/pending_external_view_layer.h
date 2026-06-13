@@ -14,8 +14,8 @@ namespace clay {
 
 class PendingExternalViewLayer : public PendingContainerLayer {
  public:
-  PendingExternalViewLayer(const ElementId &element_id,
-                           const skity::Vec2 &size);
+  PendingExternalViewLayer(const ElementId &element_id, const skity::Vec2 &size,
+                           bool is_overlay);
   std::string GetName() const override { return "PendingExternalViewLayer"; }
 
  protected:
@@ -24,6 +24,7 @@ class PendingExternalViewLayer : public PendingContainerLayer {
  private:
   ElementId element_id_;
   skity::Vec2 size_;
+  bool is_external_root_ = false;
 };
 
 }  // namespace clay

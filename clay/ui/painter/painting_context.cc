@@ -57,7 +57,8 @@ void PaintingContext::RepaintCompositedChild(
           // create a new contianer layer to update it
           auto renderer = static_cast<RenderExternalView*>(child);
           skity::Vec2 size = renderer->GetSize();
-          ctx.PushExternalContainer(renderer->element_id(), old_painter, size);
+          ctx.PushExternalContainer(renderer->element_id(), old_painter, size,
+                                    child->IsOverlay());
         } else {
           ctx.PushContainer(offset, old_painter);
         }
@@ -457,10 +458,10 @@ void PaintingContext::AddPunchHole(const Rect& punch_hole_rect) {
 
 void PaintingContext::PushExternalContainer(
     const ElementId& element_id, const PaintingContextCallback& painter,
-    const skity::Vec2& size) {
+    const skity::Vec2& size, bool is_overlay) {
   StopRecordingIfNeeded();
   PendingExternalViewLayer* external_view_layer =
-      new PendingExternalViewLayer(element_id, size);
+      new PendingExternalViewLayer(element_id, size, is_overlay);
   PushLayer(external_view_layer, painter, {});
 }
 

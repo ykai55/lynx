@@ -52,7 +52,10 @@ std::vector<OverlayData> SliceViews(
 
     skity::Rect full_joined_rect = skity::Rect::MakeEmpty();
     if (params->NeedsOverlayLayer()) {
-      full_joined_rect = params->finalBoundingRect();
+      full_joined_rect = params->UsesExternalRoot()
+                             ? skity::Rect::MakeWH(params->sizePoints().x,
+                                                   params->sizePoints().y)
+                             : params->finalBoundingRect();
     } else {
       // Determinate if Flutter UI intersects with any of the previous
       // platform views stacked by z position.

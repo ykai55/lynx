@@ -99,7 +99,7 @@ class PaintingContext {
 
   void PushExternalContainer(const ElementId& element_id,
                              const PaintingContextCallback& painter,
-                             const skity::Vec2& size);
+                             const skity::Vec2& size, bool is_overlay);
 
   void AddDrawableImage(int dx, int dy, int width, int height, int64_t image_id,
                         clay::DrawableImage::FitMode fit_mode);

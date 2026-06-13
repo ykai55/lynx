@@ -81,18 +81,13 @@ void OverlayManager::OnShowOverlay(OverlayView* overlay) {
   // Overlays are ordered by level with descent order. For overlays with the
   // same level, newer is at the end.
   // The actual UI level is managed by the platform side
-  auto it = overlays_.rbegin();
-  for (; it != overlays_.rend(); it++) {
+  auto it = overlays_.begin();
+  for (; it != overlays_.end(); ++it) {
     if ((*it)->Level() < overlay->Level()) {
       break;
     }
   }
-  if (overlays_.size() == 0) {
-    overlays_.push_back(overlay);
-  } else {
-    auto insert_pos = std::next(it.base(), 1);
-    overlays_.insert(insert_pos, overlay);
-  }
+  overlays_.insert(it, overlay);
   if (overlay->ShouldChangeOffset()) {
     if (overlay->HasEvent(event_attr::kEventShowOverlay)) {
       // In clay, overlays will never show failure

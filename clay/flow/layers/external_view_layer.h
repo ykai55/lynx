@@ -13,7 +13,8 @@
 namespace clay {
 class ExternalViewLayer : public ContainerLayer {
  public:
-  ExternalViewLayer(const clay::ElementId& element_id, const skity::Vec2& size);
+  ExternalViewLayer(const clay::ElementId& element_id, const skity::Vec2& size,
+                    bool is_overlay);
 
   void Preroll(PrerollContext* context) override;
   void Paint(PaintContext& context) const override;
@@ -25,6 +26,7 @@ class ExternalViewLayer : public ContainerLayer {
  private:
   clay::ElementId element_id_;
   skity::Vec2 size_;
+  bool is_external_root_ = false;
 };
 }  // namespace clay
 
