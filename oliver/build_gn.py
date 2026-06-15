@@ -16,23 +16,57 @@ is_windows = sys.platform == 'win32'
 gn_suffix = '.exe' if is_windows else ''
 ninja_suffix = '.exe' if is_windows else ''
 
+def get_tool_root(root_path):
+  parent_path = os.path.dirname(root_path)
+  if os.path.basename(root_path) == 'lynx' and os.path.exists(os.path.join(parent_path, 'buildtools')):
+    return parent_path
+  if os.path.exists(os.path.join(root_path, 'buildtools')):
+    return root_path
+  return root_path
+
+def is_embedded_lynx_root(root_path):
+  return get_tool_root(root_path) != root_path
+
+def get_output_root(root_path):
+  return get_tool_root(root_path)
+
+def get_oliver_group_target(root_path):
+  if is_embedded_lynx_root(root_path):
+    return 'lynx:oliver_group'
+  return 'oliver_group'
+
+def get_target_prefix(root_path):
+  if is_embedded_lynx_root(root_path):
+    return 'lynx/'
+  return ''
+
+def get_type_root_path(root_path, type):
+  type_path = get_type_path(type)
+  if type == 'node-lynx':
+    return os.path.join(root_path, type_path)
+  return os.path.join(root_path, 'oliver', type_path)
+
 def gn_clean(root_path):
-  gn_path = os.path.join(root_path, 'buildtools', 'gn', f'gn{gn_suffix}')
-  output_path = os.path.join(root_path, 'out', 'Default')
+  tool_root = get_tool_root(root_path)
+  gn_path = os.path.join(tool_root, 'buildtools', 'gn', f'gn{gn_suffix}')
+  output_path = os.path.join(get_output_root(root_path), 'out', 'Default')
   if not os.path.exists(output_path):
     return 0
   command =  '%s clean %s' % (gn_path, output_path)
-  result = subprocess.check_call(command, shell=True)
+  result = subprocess.check_call(command, shell=True, cwd=get_tool_root(root_path))
   return result
 
 def gen_build_file(platform, arch, debug, root_path, type, sysroot, is_static=False):
-  gn_path = os.path.join(root_path, 'buildtools', 'gn', f'gn{gn_suffix}')
-  output_path = os.path.join(root_path, 'out', 'Default')
+  tool_root = get_tool_root(root_path)
+  gn_path = os.path.join(tool_root, 'buildtools', 'gn', f'gn{gn_suffix}')
+  output_path = os.path.join(get_output_root(root_path), 'out', 'Default')
   is_debug = 'false'
   if debug:
     is_debug = 'true'
 
   args = 'disallow_undefined_symbol=false enable_security_protection=false use_flutter_cxx=false is_debug=%s oliver_type="%s"' % (is_debug, type)
+  if is_embedded_lynx_root(root_path):
+    args += ' lynx_dir="%s"' % os.path.basename(root_path)
   if platform == 'linux' and len(sysroot) != 0:
     args += ' target_sysroot="%s"' % os.path.join(root_path, sysroot)
   if platform == 'windows':
@@ -56,36 +90,58 @@ def gen_build_file(platform, arch, debug, root_path, type, sysroot, is_static=Fa
       enable_napi_binding=true \
       enable_lepusng_worklet=true \
       jsengine_type="quickjs"'
+  elif type == 'node-lynx':
+    args += ' build_lepus_compile=false \
+      enable_napi_binding=true \
+      enable_inspector=true \
+      jsengine_type="quickjs" \
+      use_custom_message_loop=false \
+      disable_visibility_hidden=true \
+      is_headless=true \
+      enable_clay=true \
+      enable_clay_standalone=true \
+      enable_software_rendering=true \
+      allow_deprecated_api_calls=true'
+    if platform == 'linux':
+      args += ' use_flutter_cxx=true'
+    if platform == 'darwin':
+      args += ' shell_enable_metal=true skia_use_metal=true desktop_enable_embedder_layer=true'
 
   if len(arch) > 0:
     args += " target_cpu=\"%s\"" % (arch)
 
-  command = [gn_path, 'gen', output_path, f'--args={args}']
+  command = [gn_path, 'gen', output_path]
+  if is_embedded_lynx_root(root_path):
+    command += ['--root-target=//lynx:oliver_group']
+  command += [f'--args={args}']
   print(subprocess.list2cmdline(command))
-  result = subprocess.check_call(command)
+  result = subprocess.check_call(command, cwd=tool_root)
   return result
 
 def build_by_ninja(root_path, show_log):
-  ninja_path = os.path.join(root_path, 'buildtools', 'ninja', f'ninja{ninja_suffix}')
-  output_path = os.path.join(root_path, 'out', 'Default')
+  tool_root = get_tool_root(root_path)
+  ninja_path = os.path.join(tool_root, 'buildtools', 'ninja', f'ninja{ninja_suffix}')
+  output_path = os.path.join(get_output_root(root_path), 'out', 'Default')
+  target = get_oliver_group_target(root_path)
 
   if show_log:
-    command = '%s -C %s oliver_group -v' % (ninja_path, output_path)
+    command = '%s -C %s %s -v' % (ninja_path, output_path, target)
   else:
-    command = '%s -C %s oliver_group' % (ninja_path, output_path)
-  result = subprocess.check_call(command, shell=True)
+    command = '%s -C %s %s' % (ninja_path, output_path, target)
+  result = subprocess.check_call(command, shell=True, cwd=get_tool_root(root_path))
   return result
 
 def build_static_lib_by_ninja(root_path, show_log, type):
-  ninja_path = os.path.join(root_path, 'buildtools', 'ninja', f'ninja{ninja_suffix}')
-  output_path = os.path.join(root_path, 'out', 'Default')
+  tool_root = get_tool_root(root_path)
+  ninja_path = os.path.join(tool_root, 'buildtools', 'ninja', f'ninja{ninja_suffix}')
+  output_path = os.path.join(get_output_root(root_path), 'out', 'Default')
 
-  static_lib_target = 'oliver/lynx-tasm:tasm_codec_static'
+  static_lib_target = f'{get_target_prefix(root_path)}oliver/lynx-tasm:tasm_codec_static'
   if show_log:
     command = '%s -C %s %s -v' % (ninja_path, output_path, static_lib_target)
   else:
     command = '%s -C %s %s' % (ninja_path, output_path, static_lib_target)
-  result = subprocess.check_call(command, shell=True)
+  result = subprocess.check_call(command, shell=True, cwd=get_tool_root(root_path))
   return result
 
 def get_type_path(type):
@@ -98,6 +154,8 @@ def get_type_path(type):
     type_path = 'lynx-tasm'
   elif type == 'testing':
     type_path = 'lynx-testing'
+  elif type == 'node-lynx':
+    type_path = 'js_libraries/node-lynx'
   return type_path
 
 def get_output_name(type):
@@ -110,6 +168,8 @@ def get_output_name(type):
     output_name = 'lepus.node'
   elif type == 'testing':
     output_name = 'lynx_testing.node'
+  elif type == 'node-lynx':
+    output_name = 'node_lynx.node'
   return output_name
 
 def get_static_lib_output_name(platform):
@@ -123,12 +183,12 @@ def copy_target(folder_name, arch, debug, root_path, type):
     dst_name = 'Debug'
   type_path = get_type_path(type)
   output_name = get_output_name(type)
-  dst_path = os.path.join(root_path, 'oliver', type_path, 'build', folder_name, dst_name)
+  dst_path = os.path.join(get_type_root_path(root_path, type), 'build', folder_name, dst_name)
   if len(arch) > 0:
     dst_path = os.path.join(dst_path, arch)
   if os.path.exists(os.path.join(dst_path, output_name)):
     os.remove(os.path.join(dst_path, output_name))
-  src_path = os.path.join(root_path, 'out', 'Default', 'oliver', output_name)
+  src_path = os.path.join(get_output_root(root_path), 'out', 'Default', 'oliver', output_name)
   if not os.path.exists(dst_path):
     os.makedirs(dst_path)
   shutil.copy(src_path, dst_path)
@@ -142,7 +202,7 @@ def copy_wasm_target(root_path, type):
   output_name = ''
   if type == 'tasm':
     output_name = 'lepus'
-  src_root_path = os.path.join(root_path, 'out', 'Default', 'wasm')
+  src_root_path = os.path.join(get_output_root(root_path), 'out', 'Default', 'wasm')
   lib_src_path = os.path.join(src_root_path, 'lib%s.a' % (output_name))
   js_src_path = os.path.join(src_root_path, '%s.js' % (output_name))
   typing_src_path = os.path.join(src_root_path, '%s.d.ts' % (output_name))
@@ -175,7 +235,7 @@ def merge_file(folder_name, debug, root_path, type):
     dst_name = 'Debug'
   type_path = get_type_path(type)
   output_name = get_output_name(type)
-  dst_root_path = os.path.join(root_path, 'oliver', type_path, 'build', folder_name, dst_name)
+  dst_root_path = os.path.join(get_type_root_path(root_path, type), 'build', folder_name, dst_name)
   arm64_path = os.path.join(dst_root_path, 'arm64', output_name)
   x86_64_path = os.path.join(dst_root_path, 'x64', output_name)
   dst_path = os.path.join(dst_root_path, output_name)
@@ -203,7 +263,7 @@ def copy_static_lib_target(folder_name, arch, debug, root_path, type):
     dst_path = os.path.join(dst_path, arch)
   if os.path.exists(os.path.join(dst_path, output_name)):
     os.remove(os.path.join(dst_path, output_name))
-  src_path = os.path.join(root_path, 'out', 'Default', 'obj', 'oliver', type_path, output_name)
+  src_path = os.path.join(get_output_root(root_path), 'out', 'Default', 'obj', 'oliver', type_path, output_name)
   if not os.path.exists(dst_path):
     os.makedirs(dst_path)
   shutil.copy(src_path, dst_path)
@@ -304,7 +364,7 @@ def parse_bool(value):
 def parse_args():
   parser = argparse.ArgumentParser()
   parser.add_argument('-p', '--platform', help='Target platform')
-  parser.add_argument('-t', '--type', help='Oliver product type. The type contains values such as ssr, tasm, security, and testing')
+  parser.add_argument('-t', '--type', help='Oliver product type. The type contains values such as ssr, tasm, security, testing, and node-lynx')
   parser.add_argument('--clean', type=parse_bool, default=True, help='run gn clean before build. Default is true')
   parser.add_argument('--debug', type=bool, default=False, help='Build product of debug type')
   parser.add_argument('--local', type=bool, default=False, help='Build for local CPU architecture. Only has effects on the Darwin system')
@@ -327,7 +387,7 @@ def main():
   sysroot = args.sysroot
 
   file_path = os.path.dirname(os.path.abspath(__file__))
-  root_path = os.path.join(file_path, '..')
+  root_path = os.path.abspath(os.path.join(file_path, '..'))
   result = build(platform, is_debug, root_path, is_show_log, type, is_wasm, need_clean, is_local, sysroot, is_static)
   if result != 0:
     return result

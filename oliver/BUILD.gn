@@ -5,10 +5,14 @@
 import("../core/Lynx.gni")
 import("oliver.gni")
 
+declare_args() {
+  oliver_node_headers_dir = "//buildtools/node/include/node"
+}
+
 config("lynx_oliver_config") {
   include_dirs = [ "$root_gen_dir/node-addon-api" ]
   if (is_nodejs) {
-    include_dirs += [ "//buildtools/node/include/node" ]
+    include_dirs += [ oliver_node_headers_dir ]
   }
 
   #
@@ -73,6 +77,8 @@ group("oliver") {
       } else {
         deps = [ "lynx-tasm:CreateTasmNode" ]
       }
+    } else if (is_oliver_node_lynx) {
+      deps = [ "../js_libraries/node-lynx:create_node_lynx" ]
     } else {
       deps = []
     }

@@ -1,6 +1,7 @@
 packages:
   - '.'
   - 'js_libraries/*'
+  - 'js_libraries/node-lynx/platform/*'
   - devtool/base_devtool/js_libraries/logbox-types
   - devtool/base_devtool/js_libraries/logbox
   - devtool/lynx_devtool/resources/devtool-switch
