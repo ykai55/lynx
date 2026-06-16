@@ -21,7 +21,8 @@ DebugBridgeEmbedder& DebugBridgeEmbedder::GetInstance() {
   return *instance;
 }
 
-DebugBridgeEmbedder::DebugBridgeEmbedder() : open_card_callback_(nullptr) {
+DebugBridgeEmbedder::DebugBridgeEmbedder()
+    : open_card_callback_(nullptr), close_card_callback_(nullptr) {
   debug_state_listener_ = std::make_shared<DebugStateListenerEmbedder>();
   agent_dispatcher_ = std::make_shared<DevtoolAgentDispatcher>();
   Init();
@@ -62,6 +63,11 @@ void DebugBridgeEmbedder::SetOpenCardCallback(
   open_card_callback_ = callback;
 }
 
+void DebugBridgeEmbedder::SetCloseCardCallback(
+    DevtoolsCloseCardCallback callback) {
+  close_card_callback_ = callback;
+}
+
 void DebugBridgeEmbedder::OpenCard(const std::string& url) {
   if (open_card_callback_) {
     open_card_callback_(url);
@@ -70,6 +76,13 @@ void DebugBridgeEmbedder::OpenCard(const std::string& url) {
 
 void DebugBridgeEmbedder::OnMessage(const std::string& message,
                                     const std::string& type) {
+  if (!type.compare("CloseCard")) {
+    if (close_card_callback_) {
+      close_card_callback_();
+    }
+    return;
+  }
+
   Json::Value root;
   Json::Reader reader;
   if (!reader.parse(message, root, false)) {
