@@ -12,6 +12,7 @@
 #include <native_drawing/drawing_path.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 #include "base/include/float_comparison.h"
@@ -21,6 +22,11 @@ namespace lynx {
 namespace tasm {
 namespace harmony {
 static const float kBLUR_SIGMA_SCALE = 0.57735f;
+// Visual extent of the gaussian blur, ~3 sigma. GetOutset() uses this to size
+// the overlay draw node so the outset shadow is not clipped; it must stay >=
+// the extent actually painted in UpdateShadowDrawer, otherwise a faint hard
+// edge reappears.
+static const float kBLUR_OUTSET_SCALE = kBLUR_SIGMA_SCALE * 3.0f;
 void BoxShadowLayer::DrawInsetLayer(OH_Drawing_Canvas* canvas) {
   for (int i = shadow_list_.size() - 1; i >= 0; --i) {
     if (shadow_list_.at(i)->is_inset) {
@@ -67,6 +73,27 @@ void BoxShadowLayer::UpdateShadowData(const lepus::Value& data) {
 }
 
 bool BoxShadowLayer::HasShadow() { return !shadow_list_.empty(); }
+
+std::array<float, 4> BoxShadowLayer::GetOutset() const {
+  std::array<float, 4> outset{0.f, 0.f, 0.f, 0.f};
+  for (const auto& shadow : shadow_list_) {
+    if (shadow->is_inset) {
+      continue;
+    }
+    float blur_outset = shadow->blur_radius > 0
+                            ? shadow->blur_radius * kBLUR_OUTSET_SCALE
+                            : 0.f;
+    float extent = blur_outset + shadow->spread_radius;
+    outset[0] = std::max(outset[0], std::max(0.f, extent - shadow->offset_x));
+    outset[1] = std::max(outset[1], std::max(0.f, extent - shadow->offset_y));
+    outset[2] = std::max(outset[2], std::max(0.f, extent + shadow->offset_x));
+    outset[3] = std::max(outset[3], std::max(0.f, extent + shadow->offset_y));
+  }
+  for (auto& value : outset) {
+    value = std::ceil(value);
+  }
+  return outset;
+}
 
 void BoxShadowLayer::UpdateShadowDrawer(float left, float top, float width,
                                         float height, BorderRadius* radius,

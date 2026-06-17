@@ -1164,6 +1164,13 @@ bool BackgroundDrawable::HasShadow() {
   return box_shadow_layer_ && box_shadow_layer_->HasShadow();
 }
 
+std::array<float, 4> BackgroundDrawable::GetBoxShadowOutset() const {
+  if (!box_shadow_layer_) {
+    return {0.f, 0.f, 0.f, 0.f};
+  }
+  return box_shadow_layer_->GetOutset();
+}
+
 void BackgroundDrawable::DrawShadow(OH_Drawing_Canvas* canvas) {
   if (HasShadow()) {
     OH_Drawing_CanvasSave(canvas);
