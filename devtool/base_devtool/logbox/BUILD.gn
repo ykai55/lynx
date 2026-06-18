@@ -26,6 +26,7 @@ source_set("logbox_impl") {
   ]
   deps = [
     "../../../core/base:json_utils",
+    "//third_party/httplib:httplib",
     "//third_party/modp_b64",
   ]
   if (is_win) {
