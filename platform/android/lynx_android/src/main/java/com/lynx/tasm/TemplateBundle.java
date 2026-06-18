@@ -97,11 +97,14 @@ public final class TemplateBundle implements ILynxSecurityTarget {
       LynxDevToolPool devToolPool = null;
       try {
         if (checkIfEnvPrepared()) {
-          SecurityResult securityResult = verifyTasm(result, template, buffer, url);
-          if (!securityResult.isVerified()) {
-            result.initialize(0, length, url,
-                "template verify failed, error message: " + securityResult.getErrorMsg(), null);
-            return result;
+          boolean skipTasmVerify = option != null && option.getSkipTasmVerify();
+          if (!skipTasmVerify) {
+            SecurityResult securityResult = verifyTasm(result, template, buffer, url);
+            if (!securityResult.isVerified()) {
+              result.initialize(0, length, url,
+                  "template verify failed, error message: " + securityResult.getErrorMsg(), null);
+              return result;
+            }
           }
           boolean debuggable = option != null && option.getDebuggable();
           boolean skipCSS = option != null && option.getSkipCSS();

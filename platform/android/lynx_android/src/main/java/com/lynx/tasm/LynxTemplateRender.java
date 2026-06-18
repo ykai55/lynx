@@ -263,8 +263,7 @@ public class LynxTemplateRender
 
   private boolean mForceLayoutOnBackgroundThread =
       LynxEnv.inst().shouldForceLayoutOnBackgroundThread();
-  private boolean mEnableSkipUpdateViewportOnInitWhenMeasureSpecEmpty =
-      LynxEnv.inst().enableSkipUpdateViewportOnInitWhenMeasureSpecEmpty();
+  private boolean mEnableSkipUpdateViewportOnInitWhenMeasureSpecEmpty;
 
   private boolean mEnableJSRuntime;
 
@@ -461,6 +460,9 @@ public class LynxTemplateRender
     mLynxContext.setUIBodyView(mBodyView);
     mLynxContext.setForceDarkAllowed(mLynxViewConfigProvider.getForceDarkAllowed());
     mLynxContext.setContextData(mLynxViewConfigProvider.getContextData());
+    mEnableSkipUpdateViewportOnInitWhenMeasureSpecEmpty = getBooleanFromLynxViewConfig(
+        LynxEnvKey.ENABLE_SKIP_UPDATE_VIEWPORT_ON_INIT_WHEN_MEASURE_SPEC_EMPTY,
+        LynxEnv.inst().enableSkipUpdateViewportOnInitWhenMeasureSpecEmpty());
     if (mLynxViewBuilder.mImageCustomParam != null) {
       mLynxContext.setImageCustomParam(mLynxViewBuilder.mImageCustomParam);
     }
@@ -1818,7 +1820,8 @@ public class LynxTemplateRender
               + " ,pre-painting with draw:" + (LynxLoadMode.PRE_PAINTING_DRAW == loadMode)
               + " enableRecycleTemplateBundle: " + enableRecycleTemplateBundle);
       loadTemplateByteBuffer(metaData.byteBuffer, metaData.initialData, metaData.url, isPrePainting,
-          metaData.loadOptions, enableRecycleTemplateBundle, new TASMCallback(), timingOption);
+          metaData.loadOptions, enableRecycleTemplateBundle, new TASMCallback(), timingOption,
+          metaData.shouldSkipTasmVerify());
     } else if (metaData.isBinaryValid()) {
       if (mEnableReuseEngine) {
         mEmbeddedPipelineCounter.incrementAndGet();
@@ -1834,7 +1837,8 @@ public class LynxTemplateRender
               + " ,pre-painting with draw:" + (LynxLoadMode.PRE_PAINTING_DRAW == loadMode)
               + " enableRecycleTemplateBundle: " + enableRecycleTemplateBundle);
       loadTemplate(metaData.binaryData, metaData.initialData, metaData.url, isPrePainting,
-          enableRecycleTemplateBundle, new TASMCallback(), timingOption);
+          enableRecycleTemplateBundle, new TASMCallback(), timingOption,
+          metaData.shouldSkipTasmVerify());
     } else {
       LLog.i(TAG,
           "LoadMeta with url, pre-painting: " + isPrePainting + " ,pre-painting with draw:"
@@ -2371,6 +2375,24 @@ public class LynxTemplateRender
   private boolean isThreadStrategySupportVsyncAlignedFlush() {
     return mThreadStrategyForRendering == ThreadStrategyForRendering.ALL_ON_UI
         || mThreadStrategyForRendering == ThreadStrategyForRendering.PART_ON_LAYOUT;
+  }
+
+  private boolean getBooleanFromLynxViewConfig(LynxEnvKey key, boolean defaultValue) {
+    if (mOriginLynxViewConfig == null) {
+      return defaultValue;
+    }
+    String value = mOriginLynxViewConfig.get(key.getDescription());
+    if (TextUtils.isEmpty(value)) {
+      return defaultValue;
+    }
+    String normalizedValue = value.trim();
+    if ("1".equals(normalizedValue) || "true".equalsIgnoreCase(normalizedValue)) {
+      return true;
+    }
+    if ("0".equals(normalizedValue) || "false".equalsIgnoreCase(normalizedValue)) {
+      return false;
+    }
+    return defaultValue;
   }
 
   public void updateViewport(int widthMeasureSpec, int heightMeasureSpec) {
@@ -3678,26 +3700,26 @@ public class LynxTemplateRender
 
   private void loadTemplateByteBuffer(ByteBuffer buffer, TemplateData initData, String url,
       boolean isPrePainting, int options, boolean enableRecycleTemplateBundle,
-      NativeFacade.Callback callback, TimingOption timingOption) {
+      NativeFacade.Callback callback, TimingOption timingOption, boolean skipTasmVerify) {
     if (buffer == null) {
       LLog.e(TAG, "Load Template with null template");
       return;
     }
 
     nativeLoadTemplate(url, null, buffer, isPrePainting, enableRecycleTemplateBundle, initData,
-        options, timingOption, callback);
+        options, timingOption, callback, skipTasmVerify);
   }
 
   private void loadTemplate(byte[] template, TemplateData initData, String url,
       boolean isPrePainting, boolean enableRecycleTemplateBundle, NativeFacade.Callback callback,
-      TimingOption timingOption) {
+      TimingOption timingOption, boolean skipTasmVerify) {
     if (template == null) {
       LLog.e(TAG, "Load Template with null template");
       return;
     }
 
     nativeLoadTemplate(url, template, null, isPrePainting, enableRecycleTemplateBundle, initData, 0,
-        timingOption, callback);
+        timingOption, callback, skipTasmVerify);
   }
 
   private void loadTemplateBundle(TemplateBundle bundle, String url, TemplateData initData,
@@ -3775,7 +3797,8 @@ public class LynxTemplateRender
 
   private void nativeLoadTemplate(String url, byte[] template, ByteBuffer buffer,
       boolean isPrePainting, boolean enableRecycleTemplateBundle, TemplateData templateData,
-      int option, TimingOption timingOption, NativeFacade.Callback callback) {
+      int option, TimingOption timingOption, NativeFacade.Callback callback,
+      boolean skipTasmVerify) {
     NativeFacade facade = mNativeFacade;
     long nativePtr = mNativePtr;
     long nativeLifecycle = mNativeLifecycle;
@@ -3784,18 +3807,20 @@ public class LynxTemplateRender
       return;
     }
 
-    ILynxSecurityService securityService =
-        LynxServiceCenter.inst().getService(ILynxSecurityService.class);
-    if (securityService != null) {
-      // Do Security Check;
-      timingOption.markTiming(TimingConstants.VERIFY_TASM_START);
-      SecurityResult result = securityService.verifyTASM(
-          getLynxView(), template, buffer, url, ILynxSecurityService.LynxTasmType.TYPE_TEMPLATE);
-      timingOption.markTiming(TimingConstants.VERIFY_TASM_END);
-      if (!result.isVerified()) {
-        facade.reportError(new LynxError(
-            LynxSubErrorCode.E_APP_BUNDLE_VERIFY_INVALID_SIGNATURE, result.getErrorMsg()));
-        return;
+    if (!skipTasmVerify) {
+      ILynxSecurityService securityService =
+          LynxServiceCenter.inst().getService(ILynxSecurityService.class);
+      if (securityService != null) {
+        // Do Security Check;
+        timingOption.markTiming(TimingConstants.VERIFY_TASM_START);
+        SecurityResult result = securityService.verifyTASM(
+            getLynxView(), template, buffer, url, ILynxSecurityService.LynxTasmType.TYPE_TEMPLATE);
+        timingOption.markTiming(TimingConstants.VERIFY_TASM_END);
+        if (!result.isVerified()) {
+          facade.reportError(new LynxError(
+              LynxSubErrorCode.E_APP_BUNDLE_VERIFY_INVALID_SIGNATURE, result.getErrorMsg()));
+          return;
+        }
       }
     }
 

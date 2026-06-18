@@ -26,12 +26,16 @@
 - (void)decodeTemplate:(NSData*)tem
                    url:(NSString*)url
             debuggable:(BOOL)debuggable
-               skipCSS:(BOOL)skipCSS {
+               skipCSS:(BOOL)skipCSS
+        skipTasmVerify:(BOOL)skipTasmVerify {
   _url = url;
   if ([[LynxEnv sharedInstance] lynxDebugEnabled]) {
     _devtool_pool = [[LynxDevToolPool alloc] initWithURL:url debuggable:debuggable];
   }
-  auto securityService = LynxService(LynxServiceSecurityProtocol);
+  id<LynxServiceSecurityProtocol> securityService = nil;
+  if (!skipTasmVerify) {
+    securityService = LynxService(LynxServiceSecurityProtocol);
+  }
   if (securityService != nil) {
     LynxVerificationResult* verification = [securityService verifyTASM:tem
                                                                 target:self
@@ -60,7 +64,7 @@
                                        url:(NSString*)url
                                 debuggable:(BOOL)debuggable {
   if (self = [super init]) {
-    [self decodeTemplate:tem url:url debuggable:debuggable skipCSS:NO];
+    [self decodeTemplate:tem url:url debuggable:debuggable skipCSS:NO skipTasmVerify:NO];
   }
   return self;
 }
@@ -83,8 +87,13 @@
                                     option:(nullable LynxTemplateBundleOption*)option {
   BOOL debuggable = option ? [option debuggable] : NO;
   BOOL skipCSS = option ? [option skipCSS] : NO;
+  BOOL skipTasmVerify = option ? [option skipTasmVerify] : NO;
   if (self = [super init]) {
-    [self decodeTemplate:tem url:[option url] debuggable:debuggable skipCSS:skipCSS];
+    [self decodeTemplate:tem
+                     url:[option url]
+              debuggable:debuggable
+                 skipCSS:skipCSS
+          skipTasmVerify:skipTasmVerify];
     [self initWithOption:option];
   }
   return self;
@@ -102,7 +111,12 @@
   NSString* url = option ? [option url] : nil;
   BOOL debuggable = option ? [option debuggable] : NO;
   BOOL skipCSS = option ? [option skipCSS] : NO;
-  [self decodeTemplate:data url:url debuggable:debuggable skipCSS:skipCSS];
+  BOOL skipTasmVerify = option ? [option skipTasmVerify] : NO;
+  [self decodeTemplate:data
+                   url:url
+            debuggable:debuggable
+               skipCSS:skipCSS
+        skipTasmVerify:skipTasmVerify];
   [self initWithOption:option];
   return self;
 }

@@ -2886,6 +2886,7 @@ public class LynxLoadMeta : NSObject {
   public LynxTemplateData* LynxLoadMeta::globalProps globalProps;
   public LynxTemplateBundle* LynxLoadMeta::templateBundle templateBundle;
   public NSMutableDictionary<NSString*, id>* LynxLoadMeta::lynxViewConfig lynxViewConfig;
+  public BOOL LynxLoadMeta::skipTasmVerify skipTasmVerify;
 }
 
 public protocol LynxLogBoxProtocol-p : <NSObject> {
@@ -3782,6 +3783,7 @@ public class LynxTemplateBundleOption : NSObject {
   public NSString* LynxTemplateBundleOption::url url;
   public BOOL LynxTemplateBundleOption::debuggable debuggable;
   public BOOL LynxTemplateBundleOption::skipCSS skipCSS;
+  public BOOL LynxTemplateBundleOption::skipTasmVerify skipTasmVerify;
 }
 
 public class LynxTemplateData : NSObject {

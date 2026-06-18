@@ -45,4 +45,19 @@
  */
 @property(nonatomic, assign) BOOL skipCSS;
 
+/**
+ * Skips TASM verification when constructing a TemplateBundle.
+ *
+ * This only affects TemplateBundle construction. Loading an already constructed
+ * TemplateBundle does not run TASM verification again. It does not affect direct
+ * LynxView loadTemplate:LynxLoadMeta loads; use LynxLoadMeta for that path.
+ *
+ * Security-sensitive: only set true when the caller has already verified that the template
+ * data is trusted. Do not use for untrusted, user-controlled, or externally delivered
+ * templates whose integrity has not been verified by the host.
+ *
+ * Default value: NO
+ */
+@property(nonatomic, assign) BOOL skipTasmVerify;
+
 @end

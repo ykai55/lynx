@@ -568,11 +568,18 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
   if (templateBundle) {
     [self loadTemplateBundle:templateBundle withURL:meta.url initData:meta.initialData];
   } else if (meta.binaryData) {
-    [self loadTemplate:meta.binaryData withURL:meta.url initData:meta.initialData];
+    [self loadTemplate:meta.binaryData
+               withURL:meta.url
+              initData:meta.initialData
+        skipTasmVerify:meta.skipTasmVerify];
   } else if (meta.url) {
-    [self loadTemplateFromURL:meta.url initData:meta.initialData];
+    [self loadTemplateFromURL:meta.url
+                     initData:meta.initialData
+               skipTasmVerify:meta.skipTasmVerify];
   } else if (_lynxViewGroup.url) {
-    [self loadTemplateFromURL:_lynxViewGroup.url initData:meta.initialData];
+    [self loadTemplateFromURL:_lynxViewGroup.url
+                     initData:meta.initialData
+               skipTasmVerify:meta.skipTasmVerify];
   }
 
   LOGI("loadTemplate preload:" << _enablePrePainting << " ,templateBundle:" << isTemplateBundleValid
@@ -583,6 +590,13 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
 }
 
 - (void)loadTemplate:(NSData*)tem withURL:(NSString*)url initData:(LynxTemplateData*)data {
+  [self loadTemplate:tem withURL:url initData:data skipTasmVerify:NO];
+}
+
+- (void)loadTemplate:(NSData*)tem
+             withURL:(NSString*)url
+            initData:(LynxTemplateData*)data
+      skipTasmVerify:(BOOL)skipTasmVerify {
   if (nil == url) {
     _LogE(@"LynxTemplateRender loadTemplate with data but url is empty! in render %p", self);
     return;
@@ -595,10 +609,16 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
   // TODO(zhoumingsong.smile) move attachToDebugBridge to dispatchViewDidStartLoading
   // Due to lynxDevTool UI session limitations, we cannot do this yet
   [self->_devTool attachDebugBridge:url];
-  [self internalLoadTemplate:tem withUrl:url initData:data];
+  [self internalLoadTemplate:tem withUrl:url initData:data skipTasmVerify:skipTasmVerify];
 }
 
 - (void)loadTemplateFromURL:(NSString*)url initData:(LynxTemplateData*)data {
+  [self loadTemplateFromURL:url initData:data skipTasmVerify:NO];
+}
+
+- (void)loadTemplateFromURL:(NSString*)url
+                   initData:(LynxTemplateData*)data
+             skipTasmVerify:(BOOL)skipTasmVerify {
   if (nil == url) {
     _LogE(@"LynxTemplateRender loadTemplateFromURL url is empty! in render %p", self);
     return;
@@ -654,7 +674,10 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
                  // TODO(zhoumingsong.smile) move attachToDebugBridge to dispatchViewDidStartLoading
                  // Due to lynxDevTool UI session limitations, we cannot do this yet
                  [strongSelf->_devTool attachDebugBridge:url];
-                 [strongSelf internalLoadTemplate:templateRes.data withUrl:url initData:data];
+                 [strongSelf internalLoadTemplate:templateRes.data
+                                          withUrl:url
+                                         initData:data
+                                   skipTasmVerify:skipTasmVerify];
                }
              } else {
                [strongSelf onFetchTemplateError:error];
@@ -667,7 +690,10 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
       if (!error) {
         if ([tem isKindOfClass:[NSData class]]) {
           [weakSelf.devTool onTemplateLoadSuccess:tem];
-          [weakSelf internalLoadTemplate:tem withUrl:url initData:data];
+          [weakSelf internalLoadTemplate:tem
+                                 withUrl:url
+                                initData:data
+                          skipTasmVerify:skipTasmVerify];
         } else if ([tem isKindOfClass:[LynxTemplateBundle class]]) {
           [weakSelf.devTool onLoadFromBundle:tem withURL:url initData:data];
           [weakSelf internalLoadTemplateBundle:tem withURL:url initData:data];
@@ -770,7 +796,10 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
       }];
 }
 
-- (void)internalLoadTemplate:(NSData*)tem withUrl:(NSString*)url initData:(LynxTemplateData*)data {
+- (void)internalLoadTemplate:(NSData*)tem
+                     withUrl:(NSString*)url
+                    initData:(LynxTemplateData*)data
+              skipTasmVerify:(BOOL)skipTasmVerify {
   TRACE_EVENT(LYNX_TRACE_CATEGORY, TEMPLATE_RENDER_INTERNAL_LOAD_TEMPLATE, "url", [url UTF8String]);
   // TODO(zhoumingsong.smile) move attachToDebugBridge to dispatchViewDidStartLoading
   // Due to lynxDevTool UI session limitations, we cannot do this yet
@@ -801,13 +830,19 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
               value, data.isReadOnly, data.processorName ? data.processorName.UTF8String : "");
           ptr->SetPlatformData(std::make_unique<lynx::tasm::PlatformDataDarwin>(data));
         }
-        auto securityService = LynxService(LynxServiceSecurityProtocol);
-        if (securityService == nil) {
-          // if securityService is nil, Skip Security Check.
+        auto loadTemplate = [&]() {
           [self markTiming:lynx::tasm::timing::kFfiStart
                 pipelineID:pipeline_options->pipeline_id.c_str()];
           self->shell_->LoadTemplate([url UTF8String], ConvertNSBinary(tem), pipeline_options, ptr);
           _hasStartedLoad = YES;
+        };
+        id<LynxServiceSecurityProtocol> securityService = nil;
+        if (!skipTasmVerify) {
+          securityService = LynxService(LynxServiceSecurityProtocol);
+        }
+        if (securityService == nil) {
+          // Skip Security Check if requested or securityService is nil.
+          loadTemplate();
         } else {
           [self markTiming:lynx::tasm::timing::kVerifyTasmStart
                 pipelineID:pipeline_options->pipeline_id.c_str()];
@@ -818,11 +853,7 @@ LYNX_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder*)aDecoder)
           [self markTiming:lynx::tasm::timing::kVerifyTasmEnd
                 pipelineID:pipeline_options->pipeline_id.c_str()];
           if (verification.verified) {
-            [self markTiming:lynx::tasm::timing::kFfiStart
-                  pipelineID:pipeline_options->pipeline_id.c_str()];
-            self->shell_->LoadTemplate([url UTF8String], ConvertNSBinary(tem), pipeline_options,
-                                       ptr);
-            _hasStartedLoad = YES;
+            loadTemplate();
           } else {
             [self reportError:ECLynxAppBundleVerifyInvalidSignature
                       withMsg:verification.errorMsg

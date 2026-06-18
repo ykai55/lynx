@@ -1149,6 +1149,7 @@ public class com::lynx::tasm::LynxLoadMeta::Builder :  {
   public void com.lynx.tasm.LynxLoadMeta.Builder.addLoadOption(LynxLoadOption loadOption);
   public void com.lynx.tasm.LynxLoadMeta.Builder.setLynxViewConfig(Map< String, String > lynxViewConfig);
   public void com.lynx.tasm.LynxLoadMeta.Builder.setByteBuffer(ByteBuffer buffer);
+  public void com.lynx.tasm.LynxLoadMeta.Builder.setSkipTasmVerify(boolean skipTasmVerify);
   public LynxLoadMeta com.lynx.tasm.LynxLoadMeta.Builder.build();
 }
 
@@ -1197,6 +1198,7 @@ public class com::lynx::tasm::TemplateBundleOption::Builder :  {
   public Builder com.lynx.tasm.TemplateBundleOption.Builder.setContextPoolSize(int size);
   public Builder com.lynx.tasm.TemplateBundleOption.Builder.setEnableContextAutoRefill(boolean enable);
   public Builder com.lynx.tasm.TemplateBundleOption.Builder.setSkipCSS(boolean enable);
+  public Builder com.lynx.tasm.TemplateBundleOption.Builder.setSkipTasmVerify(boolean enable);
   public Builder com.lynx.tasm.TemplateBundleOption.Builder.setUrl(String url);
   public Builder com.lynx.tasm.TemplateBundleOption.Builder.setDebuggable(boolean debuggable);
   public TemplateBundleOption com.lynx.tasm.TemplateBundleOption.Builder.build();
@@ -6163,6 +6165,7 @@ public class com::lynx::tasm::LynxLoadMeta :  {
   public boolean com.lynx.tasm.LynxLoadMeta.enableDumpElementTree();
   public boolean com.lynx.tasm.LynxLoadMeta.enableRecycleTemplateBundle();
   public boolean com.lynx.tasm.LynxLoadMeta.enableProcessLayout();
+  public boolean com.lynx.tasm.LynxLoadMeta.shouldSkipTasmVerify();
 }
 
 public enum com::lynx::tasm::LynxLoadMode {
@@ -10252,6 +10255,7 @@ public class com::lynx::tasm::TemplateBundleOption :  {
   public boolean com.lynx.tasm.TemplateBundleOption.getEnableContextAutoRefill();
   public boolean com.lynx.tasm.TemplateBundleOption.getDebuggable();
   public boolean com.lynx.tasm.TemplateBundleOption.getSkipCSS();
+  public boolean com.lynx.tasm.TemplateBundleOption.getSkipTasmVerify();
 }
 
 public class com::lynx::tasm::TemplateData :  {

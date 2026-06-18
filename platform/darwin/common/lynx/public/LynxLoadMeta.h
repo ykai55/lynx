@@ -43,6 +43,21 @@ typedef NS_OPTIONS(NSInteger, LynxLoadOption) {
 @property(nonatomic, strong, nullable) LynxTemplateData* globalProps;
 @property(nonatomic, strong, nullable) LynxTemplateBundle* templateBundle;
 @property(nonatomic, nullable, strong) NSMutableDictionary<NSString*, id>* lynxViewConfig;
+
+/**
+ * Skips TASM verification for templates loaded through this LynxLoadMeta.
+ *
+ * This applies to the direct load path in LynxView loadTemplate:LynxLoadMeta, including
+ * URL resources after they are resolved to data and binary data. It does not affect
+ * TemplateBundle construction; use LynxTemplateBundleOption for that path.
+ *
+ * Security-sensitive: only set true when the caller has already verified that the resolved
+ * template content is trusted. Do not use for untrusted, user-controlled, or externally
+ * delivered templates whose integrity has not been verified by the host.
+ *
+ * Default value: NO.
+ */
+@property(nonatomic, assign) BOOL skipTasmVerify;
 @end
 
 #endif  // DARWIN_COMMON_LYNX_LYNXLOADMETA_H_

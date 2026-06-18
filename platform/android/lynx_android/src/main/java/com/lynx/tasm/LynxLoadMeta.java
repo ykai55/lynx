@@ -21,10 +21,11 @@ public final class LynxLoadMeta {
   LynxLoadMode loadMode;
   int loadOptions;
   Map<String, String> lynxViewConfig;
+  boolean skipTasmVerify;
 
   private LynxLoadMeta(String url, byte[] binaryData, ByteBuffer byteBuffer, TemplateBundle bundle,
       TemplateData initialData, TemplateData globalProps, LynxLoadMode loadMode, int loadOptions,
-      Map<String, String> lynxViewConfig) {
+      Map<String, String> lynxViewConfig, boolean skipTasmVerify) {
     this.url = url;
     this.binaryData = binaryData;
     this.byteBuffer = byteBuffer;
@@ -34,6 +35,7 @@ public final class LynxLoadMeta {
     this.loadMode = loadMode;
     this.loadOptions = loadOptions;
     this.lynxViewConfig = lynxViewConfig;
+    this.skipTasmVerify = skipTasmVerify;
   }
 
   public String getUrl() {
@@ -124,6 +126,10 @@ public final class LynxLoadMeta {
     return (this.loadOptions & LynxLoadOption.PROCESS_LAYOUT_WITHOUT_UI_FLUSH.id()) != 0;
   }
 
+  public boolean shouldSkipTasmVerify() {
+    return this.skipTasmVerify;
+  }
+
   private boolean renderForRecreateEngine() {
     return (this.loadOptions & LynxLoadOption.RENDER_FOR_RECREATE_ENGINE.id()) != 0;
   }
@@ -138,6 +144,7 @@ public final class LynxLoadMeta {
     private int loadOptions = 0;
     private ByteBuffer byteBuffer;
     private Map<String, String> lynxViewConfig;
+    private boolean skipTasmVerify = false;
 
     public void setUrl(String url) {
       this.url = url;
@@ -167,9 +174,28 @@ public final class LynxLoadMeta {
       this.byteBuffer = buffer;
     }
 
+    /**
+     * Skips TASM verification for templates loaded through this LynxLoadMeta.
+     *
+     * This applies to the direct load path in LynxView.loadTemplate(LynxLoadMeta), including
+     * URL resources after they are resolved to byte[] or ByteBuffer, binary data, and ByteBuffer
+     * data. It does not affect TemplateBundle construction; use TemplateBundleOption for that
+     * path.
+     *
+     * Security-sensitive: only set true when the caller has already verified that the resolved
+     * template content is trusted. Do not use for untrusted, user-controlled, or externally
+     * delivered templates whose integrity has not been verified by the host.
+     *
+     * Default value: false.
+     */
+    public void setSkipTasmVerify(boolean skipTasmVerify) {
+      this.skipTasmVerify = skipTasmVerify;
+    }
+
     public LynxLoadMeta build() {
       return new LynxLoadMeta(this.url, this.binaryData, this.byteBuffer, this.bundle,
-          this.initialData, this.globalProps, this.loadMode, this.loadOptions, this.lynxViewConfig);
+          this.initialData, this.globalProps, this.loadMode, this.loadOptions, this.lynxViewConfig,
+          this.skipTasmVerify);
     }
   }
 }

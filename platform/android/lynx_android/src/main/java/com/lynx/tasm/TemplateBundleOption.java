@@ -11,14 +11,16 @@ public final class TemplateBundleOption {
   private int mContextPoolSize = 0;
   private boolean mEnableContextAutoRefill = false;
   private boolean mSkipCSS = false;
+  private boolean mSkipTasmVerify = false;
   private final String mUrl;
   private boolean mDebuggable = false;
 
   private TemplateBundleOption(int contextPoolSize, boolean enableContextAutoRefill,
-      boolean skipCSS, String url, boolean debuggable) {
+      boolean skipCSS, boolean skipTasmVerify, String url, boolean debuggable) {
     mContextPoolSize = contextPoolSize;
     mEnableContextAutoRefill = enableContextAutoRefill;
     mSkipCSS = skipCSS;
+    mSkipTasmVerify = skipTasmVerify;
     mUrl = url;
     mDebuggable = debuggable;
   }
@@ -43,12 +45,17 @@ public final class TemplateBundleOption {
     return mSkipCSS;
   }
 
+  public boolean getSkipTasmVerify() {
+    return mSkipTasmVerify;
+  }
+
   public static class Builder {
     private String mUrl;
     private int mContextPoolSize = 0;
     private boolean mEnableContextAutoRefill = false;
     private boolean mDebuggable = false;
     private boolean mSkipCSS = false;
+    private boolean mSkipTasmVerify = false;
 
     /**
      * Pre-create a certain number of lepus contexts, which could speed up loadTemplateBundle.
@@ -84,6 +91,25 @@ public final class TemplateBundleOption {
     }
 
     /**
+     * Skips TASM verification when constructing a TemplateBundle through fromTemplate or
+     * initWithTemplate.
+     *
+     * This only affects TemplateBundle construction. Loading an already constructed
+     * TemplateBundle does not run TASM verification again. It does not affect direct
+     * LynxView.loadTemplate(LynxLoadMeta) loads; use LynxLoadMeta for that path.
+     *
+     * Security-sensitive: only set true when the caller has already verified that the template
+     * bytes or buffer are trusted. Do not use for untrusted, user-controlled, or externally
+     * delivered templates whose integrity has not been verified by the host.
+     *
+     * Default value: false.
+     */
+    public Builder setSkipTasmVerify(boolean enable) {
+      this.mSkipTasmVerify = enable;
+      return this;
+    }
+
+    /**
      * Set the source-url of the loading template.
      * @param url sourceUrl;
      * @return Builder;
@@ -106,7 +132,7 @@ public final class TemplateBundleOption {
 
     public TemplateBundleOption build() {
       return new TemplateBundleOption(
-          mContextPoolSize, mEnableContextAutoRefill, mSkipCSS, mUrl, mDebuggable);
+          mContextPoolSize, mEnableContextAutoRefill, mSkipCSS, mSkipTasmVerify, mUrl, mDebuggable);
     }
   }
 }
