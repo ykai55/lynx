@@ -364,6 +364,9 @@ public class LynxImageManager implements Drawable.Callback {
       configureBounds(mImageDrawable);
       onImageLoadSuccess(mImageWidth, mImageHeight);
       invalidate();
+      if (mUI != null && mUI.isAutoUpdate()) {
+        mUI.markAutoUpdateDirty();
+      }
     }
 
     @Override
